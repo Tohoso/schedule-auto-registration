@@ -1,0 +1,297 @@
+{
+  "name": "Manual Schedule Input",
+  "description": "手動入力でGoogleカレンダーに予定を登録",
+  "version": "1.0.0",
+  "platform": "iOS",
+  "requirements": {
+    "ios_version": "14.0+",
+    "apps": ["ショートカット", "Googleカレンダー"]
+  },
+  "actions": [
+    {
+      "type": "入力を要求",
+      "description": "予定のタイトルを入力",
+      "settings": {
+        "input_type": "テキスト",
+        "prompt": "予定のタイトルを入力してください",
+        "default_answer": ""
+      },
+      "output_variable": "schedule_title"
+    },
+    {
+      "type": "日付を要求",
+      "description": "開始日を選択",
+      "settings": {
+        "prompt": "開始日を選択してください",
+        "default_date": "今日"
+      },
+      "output_variable": "start_date"
+    },
+    {
+      "type": "時刻を要求",
+      "description": "開始時刻を選択",
+      "settings": {
+        "prompt": "開始時刻を選択してください",
+        "default_time": "10:00"
+      },
+      "output_variable": "start_time"
+    },
+    {
+      "type": "メニューから選択",
+      "description": "予定の長さを選択",
+      "settings": {
+        "prompt": "予定の長さを選択してください",
+        "options": [
+          "30分",
+          "1時間",
+          "1時間30分",
+          "2時間",
+          "3時間",
+          "終日",
+          "カスタム"
+        ]
+      },
+      "output_variable": "duration_option"
+    },
+    {
+      "type": "条件分岐",
+      "description": "終日かカスタムの場合の処理",
+      "settings": {
+        "condition": "duration_option"
+      },
+      "branches": {
+        "終日": [
+          {
+            "type": "テキスト",
+            "description": "終日フラグを設定",
+            "settings": {
+              "text": "true"
+            },
+            "output_variable": "is_all_day"
+          },
+          {
+            "type": "テキスト",
+            "description": "終了時刻を空に設定",
+            "settings": {
+              "text": ""
+            },
+            "output_variable": "end_time"
+          }
+        ],
+        "カスタム": [
+          {
+            "type": "時刻を要求",
+            "description": "終了時刻を選択",
+            "settings": {
+              "prompt": "終了時刻を選択してください",
+              "default_time": "11:00"
+            },
+            "output_variable": "end_time"
+          },
+          {
+            "type": "テキスト",
+            "description": "終日フラグをfalseに設定",
+            "settings": {
+              "text": "false"
+            },
+            "output_variable": "is_all_day"
+          }
+        ],
+        "default": [
+          {
+            "type": "計算",
+            "description": "終了時刻を計算",
+            "settings": {
+              "operation": "時刻に分を追加",
+              "base_time": "{start_time}",
+              "minutes": {
+                "30分": 30,
+                "1時間": 60,
+                "1時間30分": 90,
+                "2時間": 120,
+                "3時間": 180
+              }
+            },
+            "output_variable": "end_time"
+          },
+          {
+            "type": "テキスト",
+            "description": "終日フラグをfalseに設定",
+            "settings": {
+              "text": "false"
+            },
+            "output_variable": "is_all_day"
+          }
+        ]
+      }
+    },
+    {
+      "type": "入力を要求",
+      "description": "場所を入力（オプション）",
+      "settings": {
+        "input_type": "テキスト",
+        "prompt": "場所を入力してください（省略可）",
+        "default_answer": "",
+        "allow_empty": true
+      },
+      "output_variable": "location"
+    },
+    {
+      "type": "入力を要求",
+      "description": "詳細を入力（オプション）",
+      "settings": {
+        "input_type": "テキスト",
+        "prompt": "詳細情報を入力してください（省略可）",
+        "default_answer": "",
+        "allow_empty": true,
+        "multiline": true
+      },
+      "output_variable": "description"
+    },
+    {
+      "type": "メニューから選択",
+      "description": "カテゴリを選択",
+      "settings": {
+        "prompt": "予定のカテゴリを選択してください",
+        "options": [
+          "会議",
+          "作業",
+          "移動",
+          "プライベート",
+          "その他"
+        ]
+      },
+      "output_variable": "category"
+    },
+    {
+      "type": "テキスト",
+      "description": "GoogleカレンダーURLを構築",
+      "settings": {
+        "text": "https://calendar.google.com/calendar/render?action=TEMPLATE&text={schedule_title}&dates={start_datetime}/{end_datetime}&details={description}&location={location}"
+      },
+      "output_variable": "calendar_url"
+    },
+    {
+      "type": "日付をフォーマット",
+      "description": "開始日時をGoogleカレンダー形式に変換",
+      "settings": {
+        "date": "{start_date}",
+        "time": "{start_time}",
+        "format": "yyyyMMdd'T'HHmmss'Z'",
+        "timezone": "UTC"
+      },
+      "output_variable": "start_datetime"
+    },
+    {
+      "type": "日付をフォーマット",
+      "description": "終了日時をGoogleカレンダー形式に変換",
+      "settings": {
+        "date": "{start_date}",
+        "time": "{end_time}",
+        "format": "yyyyMMdd'T'HHmmss'Z'",
+        "timezone": "UTC"
+      },
+      "output_variable": "end_datetime"
+    },
+    {
+      "type": "URLエンコード",
+      "description": "URLパラメータをエンコード",
+      "settings": {
+        "text": "{calendar_url}"
+      },
+      "output_variable": "encoded_calendar_url"
+    },
+    {
+      "type": "確認ダイアログ",
+      "description": "予定内容を確認",
+      "settings": {
+        "title": "予定内容の確認",
+        "message": "タイトル: {schedule_title}\n日時: {start_date} {start_time} - {end_time}\n場所: {location}\n詳細: {description}\n\nGoogleカレンダーに登録しますか？"
+      },
+      "true_actions": [
+        {
+          "type": "URLを開く",
+          "description": "GoogleカレンダーでURLを開く",
+          "settings": {
+            "url": "{encoded_calendar_url}",
+            "app": "Googleカレンダー"
+          }
+        },
+        {
+          "type": "通知を表示",
+          "description": "登録完了通知",
+          "settings": {
+            "title": "予定登録",
+            "body": "Googleカレンダーアプリで予定の登録を完了してください"
+          }
+        }
+      ],
+      "false_actions": [
+        {
+          "type": "通知を表示",
+          "description": "キャンセル通知",
+          "settings": {
+            "title": "予定登録キャンセル",
+            "body": "予定の登録をキャンセルしました"
+          }
+        }
+      ]
+    }
+  ],
+  "setup_instructions": [
+    "1. Googleカレンダーアプリをインストール・ログイン",
+    "2. iPhoneの設定 → カレンダー → アカウント でGoogleアカウントを追加",
+    "3. ショートカットアプリで信頼されていないショートカットを許可",
+    "4. 通知の表示権限を許可"
+  ],
+  "features": [
+    "直感的な入力フォーム",
+    "予定時間の自動計算",
+    "カテゴリ分類",
+    "Googleカレンダーとの直接連携",
+    "入力内容の事前確認"
+  ],
+  "customization_options": [
+    {
+      "name": "デフォルト時間の変更",
+      "description": "よく使う時間帯に合わせてデフォルト値を調整"
+    },
+    {
+      "name": "カテゴリの追加",
+      "description": "業務内容に応じたカテゴリを追加"
+    },
+    {
+      "name": "場所の候補",
+      "description": "よく使う場所をプリセットとして追加"
+    },
+    {
+      "name": "時間の選択肢",
+      "description": "予定の長さの選択肢をカスタマイズ"
+    }
+  ],
+  "limitations": [
+    "手動入力が必要",
+    "Googleカレンダーアプリでの最終確認が必要",
+    "繰り返し予定の設定は限定的",
+    "複数日にまたがる予定は個別登録が必要"
+  ],
+  "troubleshooting": [
+    {
+      "problem": "Googleカレンダーアプリが開かない",
+      "solutions": [
+        "Googleカレンダーアプリがインストールされているか確認",
+        "Googleアカウントでログインしているか確認",
+        "URLスキームの形式を確認"
+      ]
+    },
+    {
+      "problem": "予定が正しく表示されない",
+      "solutions": [
+        "日時の形式を確認",
+        "タイムゾーンの設定を確認",
+        "URLエンコードが正しく行われているか確認"
+      ]
+    }
+  ]
+}
+

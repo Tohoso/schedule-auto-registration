@@ -1,0 +1,395 @@
+{
+  "name": "ChatWork Schedule Extractor",
+  "description": "ChatWorkメッセージから予定を抽出してGoogleカレンダーに登録",
+  "version": "1.0.0",
+  "platform": "iOS",
+  "requirements": {
+    "ios_version": "14.0+",
+    "apps": ["ショートカット", "ChatGPT", "Googleカレンダー"],
+    "external_services": ["Google Apps Script", "ChatWork API"]
+  },
+  "actions": [
+    {
+      "type": "メニューから選択",
+      "description": "抽出対象を選択",
+      "settings": {
+        "prompt": "予定抽出の対象を選択してください",
+        "options": [
+          "最新メッセージ",
+          "最近24時間のメッセージ",
+          "手動入力"
+        ]
+      },
+      "output_variable": "extraction_source"
+    },
+    {
+      "type": "条件分岐",
+      "description": "抽出対象に応じて処理を分岐",
+      "settings": {
+        "condition": "extraction_source"
+      },
+      "branches": {
+        "最新メッセージ": [
+          {
+            "type": "URLの内容を取得",
+            "description": "GASから最新メッセージを取得",
+            "settings": {
+              "url": "YOUR_GAS_WEB_APP_URL?action=extract",
+              "method": "GET"
+            },
+            "output_variable": "gas_response"
+          }
+        ],
+        "最近24時間のメッセージ": [
+          {
+            "type": "URLの内容を取得",
+            "description": "GASから最近のメッセージを取得",
+            "settings": {
+              "url": "YOUR_GAS_WEB_APP_URL?action=recent&hours=24",
+              "method": "GET"
+            },
+            "output_variable": "gas_response"
+          }
+        ],
+        "手動入力": [
+          {
+            "type": "入力を要求",
+            "description": "メッセージを手動入力",
+            "settings": {
+              "input_type": "テキスト",
+              "prompt": "予定を含むメッセージを入力してください",
+              "multiline": true
+            },
+            "output_variable": "manual_message"
+          },
+          {
+            "type": "テキスト",
+            "description": "手動入力用のプロンプトを作成",
+            "settings": {
+              "text": "以下のメッセージから予定情報を抽出してください。\n\n【今日の日付】\n{current_date}\n\n【出力形式】\n以下のJSON形式で出力してください：\n{\n  \"hasSchedule\": true/false,\n  \"schedules\": [\n    {\n      \"title\": \"予定のタイトル\",\n      \"startDate\": \"YYYY-MM-DD\",\n      \"startTime\": \"HH:MM\",\n      \"endDate\": \"YYYY-MM-DD\",\n      \"endTime\": \"HH:MM\",\n      \"location\": \"場所（あれば）\",\n      \"description\": \"詳細情報\",\n      \"isAllDay\": false,\n      \"category\": \"会議/作業/移動/その他\"\n    }\n  ]\n}\n\n【メッセージ】\n{manual_message}"
+            },
+            "output_variable": "extraction_prompt"
+          }
+        ]
+      }
+    },
+    {
+      "type": "条件分岐",
+      "description": "手動入力以外の場合はGASレスポンスを処理",
+      "settings": {
+        "condition": "extraction_source が '手動入力' と等しくない"
+      },
+      "true_actions": [
+        {
+          "type": "テキストから辞書を取得",
+          "description": "GASレスポンスをJSONとして解析",
+          "settings": {
+            "text": "{gas_response}"
+          },
+          "output_variable": "gas_data"
+        },
+        {
+          "type": "辞書から値を取得",
+          "description": "抽出プロンプトを取得",
+          "settings": {
+            "dictionary": "{gas_data}",
+            "key": "extractionPrompt"
+          },
+          "output_variable": "extraction_prompt"
+        }
+      ]
+    },
+    {
+      "type": "ChatGPTにメッセージを送る",
+      "description": "ChatGPTで予定情報を抽出",
+      "settings": {
+        "prompt": "{extraction_prompt}",
+        "model": "gpt-3.5-turbo"
+      },
+      "output_variable": "chatgpt_response"
+    },
+    {
+      "type": "テキストから辞書を取得",
+      "description": "ChatGPTレスポンスをJSONとして解析",
+      "settings": {
+        "text": "{chatgpt_response}"
+      },
+      "output_variable": "schedule_data"
+    },
+    {
+      "type": "辞書から値を取得",
+      "description": "予定の有無を確認",
+      "settings": {
+        "dictionary": "{schedule_data}",
+        "key": "hasSchedule"
+      },
+      "output_variable": "has_schedule"
+    },
+    {
+      "type": "条件分岐",
+      "description": "予定が見つかった場合の処理",
+      "settings": {
+        "condition": "has_schedule が true と等しい"
+      },
+      "true_actions": [
+        {
+          "type": "辞書から値を取得",
+          "description": "予定リストを取得",
+          "settings": {
+            "dictionary": "{schedule_data}",
+            "key": "schedules"
+          },
+          "output_variable": "schedules_list"
+        },
+        {
+          "type": "繰り返し",
+          "description": "各予定を処理",
+          "settings": {
+            "items": "{schedules_list}"
+          },
+          "actions": [
+            {
+              "type": "辞書から値を取得",
+              "description": "予定のタイトルを取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "title"
+              },
+              "output_variable": "schedule_title"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "開始日を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "startDate"
+              },
+              "output_variable": "start_date"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "開始時刻を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "startTime"
+              },
+              "output_variable": "start_time"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "終了日を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "endDate"
+              },
+              "output_variable": "end_date"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "終了時刻を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "endTime"
+              },
+              "output_variable": "end_time"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "場所を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "location"
+              },
+              "output_variable": "location"
+            },
+            {
+              "type": "辞書から値を取得",
+              "description": "詳細を取得",
+              "settings": {
+                "dictionary": "{繰り返し項目}",
+                "key": "description"
+              },
+              "output_variable": "description"
+            },
+            {
+              "type": "確認ダイアログ",
+              "description": "予定内容を確認",
+              "settings": {
+                "title": "予定内容の確認",
+                "message": "タイトル: {schedule_title}\n開始: {start_date} {start_time}\n終了: {end_date} {end_time}\n場所: {location}\n詳細: {description}\n\nこの予定をGoogleカレンダーに登録しますか？"
+              },
+              "true_actions": [
+                {
+                  "type": "日付をフォーマット",
+                  "description": "開始日時をGoogleカレンダー形式に変換",
+                  "settings": {
+                    "date_string": "{start_date}T{start_time}:00",
+                    "output_format": "yyyyMMdd'T'HHmmss'Z'",
+                    "timezone": "UTC"
+                  },
+                  "output_variable": "start_datetime"
+                },
+                {
+                  "type": "日付をフォーマット",
+                  "description": "終了日時をGoogleカレンダー形式に変換",
+                  "settings": {
+                    "date_string": "{end_date}T{end_time}:00",
+                    "output_format": "yyyyMMdd'T'HHmmss'Z'",
+                    "timezone": "UTC"
+                  },
+                  "output_variable": "end_datetime"
+                },
+                {
+                  "type": "テキスト",
+                  "description": "GoogleカレンダーURLを構築",
+                  "settings": {
+                    "text": "https://calendar.google.com/calendar/render?action=TEMPLATE&text={schedule_title}&dates={start_datetime}/{end_datetime}&details={description}&location={location}"
+                  },
+                  "output_variable": "calendar_url"
+                },
+                {
+                  "type": "URLエンコード",
+                  "description": "URLパラメータをエンコード",
+                  "settings": {
+                    "text": "{calendar_url}"
+                  },
+                  "output_variable": "encoded_calendar_url"
+                },
+                {
+                  "type": "URLを開く",
+                  "description": "GoogleカレンダーでURLを開く",
+                  "settings": {
+                    "url": "{encoded_calendar_url}",
+                    "app": "Googleカレンダー"
+                  }
+                },
+                {
+                  "type": "通知を表示",
+                  "description": "登録完了通知",
+                  "settings": {
+                    "title": "予定登録",
+                    "body": "「{schedule_title}」をGoogleカレンダーアプリで確認してください"
+                  }
+                }
+              ],
+              "false_actions": [
+                {
+                  "type": "通知を表示",
+                  "description": "スキップ通知",
+                  "settings": {
+                    "title": "予定スキップ",
+                    "body": "「{schedule_title}」の登録をスキップしました"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "false_actions": [
+        {
+          "type": "通知を表示",
+          "description": "予定なし通知",
+          "settings": {
+            "title": "予定なし",
+            "body": "メッセージから予定が見つかりませんでした"
+          }
+        }
+      ]
+    }
+  ],
+  "setup_instructions": [
+    "1. ChatWork APIトークンを取得",
+    "2. Google Apps Scriptで提供されたコードを設定",
+    "3. GASをWebアプリとしてデプロイ",
+    "4. 'YOUR_GAS_WEB_APP_URL'を実際のURLに置き換え",
+    "5. ChatGPTアプリをインストール・ログイン",
+    "6. Googleカレンダーアプリをインストール・ログイン",
+    "7. 必要な権限を許可"
+  ],
+  "automation_settings": {
+    "triggers": [
+      {
+        "type": "時刻",
+        "description": "毎日朝9:00に前日のメッセージから予定抽出",
+        "settings": {
+          "time": "09:00",
+          "repeat": "毎日",
+          "extraction_source": "最近24時間のメッセージ"
+        }
+      },
+      {
+        "type": "時刻",
+        "description": "毎日夕方18:00に最新メッセージから予定抽出",
+        "settings": {
+          "time": "18:00",
+          "repeat": "平日のみ",
+          "extraction_source": "最新メッセージ"
+        }
+      }
+    ]
+  },
+  "features": [
+    "ChatWorkメッセージの自動取得",
+    "ChatGPTによる高精度な予定抽出",
+    "複数予定の一括処理",
+    "予定内容の事前確認",
+    "Googleカレンダーとの直接連携",
+    "手動入力のフォールバック機能"
+  ],
+  "limitations": [
+    "ChatGPTの解析精度に依存",
+    "インターネット接続が必要",
+    "ChatWork APIのレート制限",
+    "複雑な予定パターンの解析精度に限界",
+    "Googleカレンダーアプリでの最終確認が必要"
+  ],
+  "troubleshooting": [
+    {
+      "problem": "GASからメッセージが取得できない",
+      "solutions": [
+        "ChatWork APIトークンの有効性を確認",
+        "ルームIDが正しいか確認",
+        "GASのWebアプリURLを確認",
+        "ネットワーク接続を確認"
+      ]
+    },
+    {
+      "problem": "ChatGPTで予定が抽出されない",
+      "solutions": [
+        "メッセージに明確な予定情報が含まれているか確認",
+        "プロンプトを調整",
+        "ChatGPTアプリの更新",
+        "手動入力モードを試す"
+      ]
+    },
+    {
+      "problem": "Googleカレンダーに登録されない",
+      "solutions": [
+        "Googleカレンダーアプリがインストールされているか確認",
+        "Googleアカウントでログインしているか確認",
+        "日時形式が正しいか確認",
+        "URLエンコードが正しく行われているか確認"
+      ]
+    }
+  ],
+  "customization_options": [
+    {
+      "name": "抽出プロンプトの調整",
+      "description": "業務内容に応じてChatGPTプロンプトをカスタマイズ"
+    },
+    {
+      "name": "カテゴリの追加",
+      "description": "予定のカテゴリ分類を業務に合わせて調整"
+    },
+    {
+      "name": "時間範囲の調整",
+      "description": "メッセージ取得の時間範囲をカスタマイズ"
+    },
+    {
+      "name": "確認ダイアログの調整",
+      "description": "予定確認時の表示内容をカスタマイズ"
+    }
+  ]
+}
+
